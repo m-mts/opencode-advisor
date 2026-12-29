@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { advisorRules, normalizeV2, setup, v2Events } from "../src/v2.ts";
+import { advisorRules, describeAdvice, describeReply, normalizeV2, setup, v2Events } from "../src/v2.ts";
 import { buildRoster, resolveOptions } from "../src/config.ts";
 
 describe("normalizeV2", () => {
@@ -58,6 +58,21 @@ describe("v2Events", () => {
     expect(v2Events({ type: "session.deleted", data: d })).toEqual([{ type: "deleted", sessionID: "s" }]);
     expect(v2Events({ type: "session.text.delta", data: d })).toEqual([]);
     expect(v2Events({ type: "model.updated", data: {} })).toEqual([]);
+  });
+});
+
+describe("TUI descriptions", () => {
+  test("advice descriptions carry severity and note text", () => {
+    const text = 'Advisor feedback on your last response. Weigh it:\n<advisory advisor="A" severity="concern" guidance="g">\nTests were &lt;never&gt; run\n</advisory>\n<advisory advisor="A" severity="nit" guidance="g">\nRename x\n</advisory>';
+    expect(describeAdvice(text)).toBe("Advisor A (concern): Tests were <never> run\nAdvisor A (nit): Rename x");
+    expect(describeAdvice("no advisory here")).toBe("Advisor note");
+  });
+
+  test("reply descriptions flatten lines and are length-capped", () => {
+    expect(describeReply("- Advisor: idle, reviews 1\n- Other: idle")).toBe("Advisor: idle, reviews 1 | Other: idle");
+    expect(describeReply("Advisor off for this session.")).toBe("Advisor off for this session.");
+    expect(describeReply("Usage: /advisor [on|off|status|dump]")).toBe("Advisor: Usage: /advisor [on|off|status|dump]");
+    expect(describeReply("x".repeat(5000)).length).toBe(1500);
   });
 });
 
@@ -117,19 +132,22 @@ function fakeCtx(directory: string) {
       get: async ({ sessionID }: any) => ({ id: sessionID }),
       context: async ({ sessionID }: any) =>
         sessionID === "P"
-          ? [
+          ? (ctx.messages ?? [
               { id: "m1", type: "user", text: "add feature" },
               { id: "m2", type: "assistant", agent: "build", time: { completed: 2 }, content: [{ type: "text", text: "done, all tests pass" }] },
-            ]
+            ])
           : [],
-      create: async (args: any) => (calls.push({ fn: "create", args }), { id: "C1" }),
+      create: async (args: any) => {
+        calls.push({ fn: "create", args });
+        return { id: `C${calls.filter((c) => c.fn === "create").length}` };
+      },
       prompt: async (args: any) => {
         calls.push({ fn: "prompt", args });
-        if (args.sessionID === "C1") {
+        if (args.sessionID !== "P") {
           // The advisor model calls `advise`, then its run ends.
           setTimeout(async () => {
-            await tools.get("advise").execute({ note: "Tests were never run", severity: ctx.severity ?? "concern" }, { sessionID: "C1" });
-            push("session.execution.succeeded", { sessionID: "C1" });
+            await tools.get("advise").execute({ note: "Tests were never run", severity: ctx.severity ?? "concern" }, { sessionID: args.sessionID });
+            push("session.execution.succeeded", { sessionID: args.sessionID });
           }, 5);
         }
         return {};
@@ -208,6 +226,54 @@ describe("v2 setup()", () => {
     f.push("session.execution.succeeded", { sessionID: "P" });
     await new Promise((r) => setTimeout(r, 150));
     expect(f.calls.filter((c) => c.fn === "prompt").length).toBe(before);
+    await dispose?.();
+  });
+});
+
+describe("agents filter", () => {
+  const turn = (n: number, agent: string, text: string) => [
+    { id: `u${n}`, type: "user", text: `ask ${n}` },
+    { id: `a${n}`, type: "assistant", agent, time: { completed: 2 }, content: [{ type: "text", text }] },
+  ];
+  const project = () => {
+    const dir = mkdtempSync(join(tmpdir(), "adv-agents-"));
+    writeFileSync(
+      join(dir, "WATCHDOG.yml"),
+      "advisors:\n  - name: Plan reviewer\n    agents: [Plan]\n  - name: Build reviewer\n    agents: [build]\n",
+    );
+    return dir;
+  };
+
+  test("only the advisor matching the agent that did the work reviews it", async () => {
+    const f = fakeCtx(project());
+    const dispose = await setup(f.ctx);
+    f.ctx.messages = turn(1, "build", "BUILD-TEXT");
+    f.push("session.execution.succeeded", { sessionID: "P" });
+    await until(() => f.calls.some((c) => c.fn === "create"));
+    await new Promise((r) => setTimeout(r, 100));
+    const creates = f.calls.filter((c) => c.fn === "create");
+    expect(creates.map((c) => c.args.agent)).toEqual(["advisor-build-reviewer"]);
+    expect(f.calls.find((c) => c.fn === "prompt")!.args.text).toContain("BUILD-TEXT");
+    await dispose?.();
+  });
+
+  test("after switching agents, the new advisor still sees the earlier agent's work as context", async () => {
+    const f = fakeCtx(project());
+    f.ctx.severity = "nit";
+    const dispose = await setup(f.ctx);
+    f.ctx.messages = turn(1, "plan", "PLAN-TEXT");
+    f.push("session.execution.succeeded", { sessionID: "P" });
+    await until(() => f.calls.some((c) => c.fn === "prompt"));
+    expect(f.calls.find((c) => c.fn === "create")!.args.agent).toBe("advisor-plan-reviewer");
+
+    f.ctx.messages = [...turn(1, "plan", "PLAN-TEXT"), ...turn(2, "build", "BUILD-TEXT")];
+    f.push("session.execution.succeeded", { sessionID: "P" });
+    await until(() => f.calls.filter((c) => c.fn === "create").length === 2);
+    await until(() => f.calls.filter((c) => c.fn === "prompt").length === 2);
+    const second = f.calls.filter((c) => c.fn === "prompt")[1]!;
+    expect(f.calls.filter((c) => c.fn === "create")[1]!.args.agent).toBe("advisor-build-reviewer");
+    expect(second.args.text).toContain("PLAN-TEXT");
+    expect(second.args.text).toContain("BUILD-TEXT");
     await dispose?.();
   });
 });

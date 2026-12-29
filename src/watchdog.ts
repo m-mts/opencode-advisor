@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export interface WatchdogFiles {
   md: string[];
@@ -40,7 +40,8 @@ export function expandImports(text: string, baseDir: string, seen = new Set<stri
 export function projectDirs(directory: string, worktree: string): string[] {
   const home = homedir();
   const dirs: string[] = [];
-  const bounded = worktree !== "/" && (directory === worktree || directory.startsWith(worktree + "/"));
+  const rel = relative(worktree, directory);
+  const bounded = worktree !== "/" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
   let cur = directory;
   for (;;) {
     dirs.unshift(cur);

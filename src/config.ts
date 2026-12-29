@@ -116,6 +116,12 @@ export function buildRoster(options: Options, files: WatchdogFiles): Roster {
     const systemPrompt = [SYSTEM_PROMPT, ...shared, typeof entry.instructions === "string" ? entry.instructions : "", ...attention]
       .filter(Boolean)
       .join("\n\n");
+    let agents: string[] | undefined;
+    if (entry.agents !== undefined) {
+      const names = Array.isArray(entry.agents) ? entry.agents.filter((a): a is string => typeof a === "string" && a.trim() !== "") : [];
+      if (names.length) agents = names.map((a) => a.trim().toLowerCase());
+      else warnings.push(`${file || "advisor"} "${name}": "agents" must be a non-empty list of agent names; reviewing all agents`);
+    }
     specs.push({
       name,
       slug,
@@ -127,6 +133,7 @@ export function buildRoster(options: Options, files: WatchdogFiles): Roster {
       reviewInterval: posInt(entry.reviewInterval, options.reviewInterval),
       syncBacklog: oneOf(entry.syncBacklog, SYNC_VALUES, options.syncBacklog),
       scope: oneOf<Scope>(entry.scope, ["main", "subagent", "all"], options.scope),
+      agents,
       includeReasoning: typeof entry.includeReasoning === "boolean" ? entry.includeReasoning : options.includeReasoning,
       maxNotesPerUpdate: posInt(entry.maxNotesPerUpdate, sharedMaxNotes ?? options.maxNotesPerUpdate, 32),
       systemPrompt,

@@ -53,7 +53,9 @@ async function run(prompt: string) {
 
 async function scenario(name: string, opts: { severity: string; advisorJson?: object; prompt: string; wait?: number }, check: () => void) {
   writeFileSync(join(dir, "severity"), opts.severity);
-  writeFileSync(join(dir, ".opencode/advisor.json"), JSON.stringify(opts.advisorJson ?? {}));
+  // Explicit values so a developer's own ~/.config/opencode/advisor.json cannot change the scenarios.
+  const base = { model: "fake/m", reviewMode: "agent-end", continueSeverity: "concern", scope: "main" };
+  writeFileSync(join(dir, ".opencode/advisor.json"), JSON.stringify({ ...base, ...opts.advisorJson }));
   rmSync(join(dir, "llm.jsonl"), { force: true });
   writeFileSync(join(dir, "llm.jsonl"), "");
   execFileSync("opencode", ["service", "restart"], { stdio: "ignore" });

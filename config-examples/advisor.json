@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "model": "anthropic/claude-sonnet-4-5",
+  "reviewMode": "agent-end",
+  "reviewInterval": 1,
+  "maxNotesPerUpdate": 4,
+  "continueSeverity": "concern",
+  "immuneTurns": 3,
+  "includeReasoning": true,
+  "scope": "main",
+  "maxDeltaChars": 60000
+}

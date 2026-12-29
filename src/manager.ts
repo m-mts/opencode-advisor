@@ -219,7 +219,7 @@ export class Manager {
           }
         }
         const s = r.stats;
-        return `- ${r.spec.name}: ${r.state}, model ${r.spec.model ?? "default"}, mode ${r.spec.reviewMode}, reviews ${s.reviews}, notes ${s.notes} (suppressed ${s.suppressed}, dropped batches ${s.dropped}), backlog ${r.backlog}, tokens ${tokens}, cost $${cost.toFixed(4)}`;
+        return `- ${r.spec.name}: ${r.state}, model ${r.spec.model ?? "default"}, mode ${r.spec.reviewMode}${r.spec.agents ? `, agents ${r.spec.agents.join("/")}` : ""}, reviews ${s.reviews} (skipped ${s.skipped}), notes ${s.notes} (suppressed ${s.suppressed}, dropped batches ${s.dropped}), backlog ${r.backlog}, tokens ${tokens}, cost $${cost.toFixed(4)}`;
       }),
     );
     return lines.length ? lines.join("\n") : "No advisors apply to this session (check scope/enabled).";

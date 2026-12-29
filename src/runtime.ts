@@ -1,6 +1,6 @@
 import type { Delivery } from "./delivery.ts";
 import { EmissionGuard } from "./emission-guard.ts";
-import type { Host } from "./host.ts";
+import type { Host, NMessage } from "./host.ts";
 import { renderDelta, selectDelta } from "./transcript.ts";
 import type { AdvisorSpec, Options, Severity } from "./types.ts";
 
@@ -25,7 +25,7 @@ export class AdvisorRuntime {
   childID?: string;
   state: RuntimeState = "idle";
   backlog = 0;
-  stats = { reviews: 0, notes: 0, suppressed: 0, dropped: 0 };
+  stats = { reviews: 0, notes: 0, suppressed: 0, dropped: 0, skipped: 0 };
 
   private cursor?: string;
   private ticks = 0;
@@ -140,6 +140,14 @@ export class AdvisorRuntime {
     return this.state !== "halted" && this.state !== "disposed";
   }
 
+  /** The agent that produced the newest work in the delta decides whether this advisor applies. */
+  private reviewsAgentOf(delta: NMessage[]): boolean {
+    const agents = this.spec.agents;
+    if (!agents) return true;
+    const last = [...delta].reverse().find((m) => m.role === "assistant" && m.label);
+    return last !== undefined && agents.includes(last.label!.toLowerCase());
+  }
+
   private async attempt(gen: number): Promise<void> {
     for (let i = 0; i < MAX_ATTEMPTS; i++) {
       try {
@@ -174,6 +182,11 @@ export class AdvisorRuntime {
     if (!text) {
       this.cursor = lastID ?? this.cursor;
       this.backlog -= snapshot;
+      return;
+    }
+    if (!this.reviewsAgentOf(delta)) {
+      // The cursor stays put, so this work reaches the next matching review as context.
+      this.stats.skipped++;
       return;
     }
     const child = await this.ensureChild();

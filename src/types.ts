@@ -30,6 +30,8 @@ export interface AdvisorSpec {
   reviewInterval: number;
   syncBacklog: SyncBacklog;
   scope: Scope;
+  /** Lowercase primary-agent names this advisor reviews; undefined means all agents. */
+  agents?: string[];
   includeReasoning: boolean;
   maxNotesPerUpdate: number;
   systemPrompt: string;

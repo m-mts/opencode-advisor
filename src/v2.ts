@@ -90,6 +90,24 @@ export function v2Events(ev: { type: string; data?: any }): HostEvent[] {
 
 const RUN_END = new Set(["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]);
 
+const MAX_DESCRIPTION = 1500;
+const cut = (s: string) => (s.length > MAX_DESCRIPTION ? `${s.slice(0, MAX_DESCRIPTION - 1)}…` : s);
+const unescapeXml = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+// The TUI shows only a synthetic message's description (muted, wrapped), not its text, so the description must carry the content.
+export function describeAdvice(text: string): string {
+  const notes = [...text.matchAll(/<advisory advisor="([^"]*)" severity="(\w+)"[^>]*>\n([\s\S]*?)\n<\/advisory>/g)].map(
+    (m) => `Advisor ${unescapeXml(m[1]!)} (${m[2]}): ${unescapeXml(m[3]!).replace(/\s+/g, " ")}`,
+  );
+  return cut(notes.length ? notes.join("\n") : "Advisor note");
+}
+
+export function describeReply(text: string): string {
+  const body = text.split("\n").map((l) => l.replace(/^- /, "")).join(" | ");
+  // Status lines and most replies already name the advisor.
+  return cut(/^(- |Advisor)/.test(text) ? body : `Advisor: ${body}`);
+}
+
 type Rule = { action: string; resource: string; effect: "allow" | "deny" | "ask" };
 
 /** Last matching rule wins; the base deny keeps hidden sessions from ever asking for permission. */
@@ -169,7 +187,7 @@ export async function setup(ctx: Ctx): Promise<(() => Promise<void>) | void> {
       await ctx.session.synthetic({
         sessionID,
         text,
-        description: "Advisor note",
+        description: describeAdvice(text),
         metadata: { advisor: true },
         delivery: mode === "card" ? "queue" : "steer",
         resume: mode === "wake",
@@ -180,7 +198,7 @@ export async function setup(ctx: Ctx): Promise<(() => Promise<void>) | void> {
       await ctx.session.synthetic({
         sessionID,
         text,
-        description: "Advisor",
+        description: describeReply(text),
         metadata: { advisor: true },
         delivery: "queue",
         resume: false,

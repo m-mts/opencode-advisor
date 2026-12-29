@@ -79,6 +79,16 @@ describe("options and roster", () => {
     expect(warnings.some((w) => w.includes("advisors[2]"))).toBe(true);
   });
 
+  test("agents filter is lowercased; an invalid list warns and reviews all agents", () => {
+    const yml = (text: string) => ({ file: "/p/WATCHDOG.yml", text });
+    const { specs, warnings } = buildRoster(resolveOptions({}), {
+      md: [],
+      yml: [yml("advisors:\n  - name: A\n    agents: [Plan, BUILD]\n  - name: B\n    agents: []\n  - name: C\n    agents: nope\n  - name: D")],
+    });
+    expect(specs.map((s) => s.agents)).toEqual([["plan", "build"], undefined, undefined, undefined]);
+    expect(warnings.filter((w) => w.includes('"agents"'))).toHaveLength(2);
+  });
+
   test("invalid YAML is skipped with a warning", () => {
     const { specs, warnings } = buildRoster(resolveOptions({}), { md: [], yml: [{ file: "/x.yml", text: "a: [" }] });
     expect(warnings[0]).toContain("invalid YAML");

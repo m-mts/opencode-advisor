@@ -31,8 +31,10 @@ The package is not published yet; load it from a local checkout. Keeping the che
 ```sh
 mkdir -p ~/.config/opencode/plugins-source ~/.config/opencode/plugins
 git clone <this repo> ~/.config/opencode/plugins-source/advisor
-cd ~/.config/opencode/plugins-source/advisor && npm install
+cd ~/.config/opencode/plugins-source/advisor && npm install --omit=dev
 ```
+
+`--omit=dev` installs only the runtime dependency (`yaml`) and skips the type packages and test tooling, which is all OpenCode 2.x needs. Drop the flag for OpenCode 1.x or if you plan to run the tests; `npm audit` then reports advisories in those dev packages, none of which are in the plugin's runtime path.
 
 ### OpenCode 2.x
 
@@ -60,13 +62,30 @@ Add a loader to `~/.config/opencode/plugin/advisor.ts` (global) or `.opencode/pl
 ```ts
 export { default } from "/home/you/.config/opencode/plugins-source/advisor/src/index.ts"
 ```
-```
 
 Restart OpenCode. This path follows the OpenCode 1.x plugin docs but has not been run against a live 1.x server.
 
+### macOS, Linux and Windows
+
+Verified on Linux only. The plugin uses `node:path` throughout and reads `~/.config/opencode` (or `$XDG_CONFIG_HOME/opencode`), which is where OpenCode keeps its config on macOS and Linux, so the commands above should work unchanged on macOS (bash or zsh).
+
+On Windows, the shell snippets differ and I have not run them. Find the config directory first with `opencode debug paths` (2.x) and use it for `$cfg`. In PowerShell:
+
+```powershell
+$cfg = "$env:USERPROFILE\.config\opencode"   # replace with the config path from `opencode debug paths`
+New-Item -ItemType Directory -Force "$cfg\plugins-source", "$cfg\plugins" | Out-Null
+git clone <this repo> "$cfg\plugins-source\advisor"
+Set-Location "$cfg\plugins-source\advisor"; npm install --omit=dev
+$src = "$cfg/plugins-source/advisor/src/index.ts" -replace '\\', '/'
+Set-Content "$cfg\plugins\advisor.js" "export { default } from `"file:///$src`""
+opencode service restart
+```
+
+The loader uses a `file:///C:/...` URL with forward slashes because a raw `C:\...` path is not a valid import specifier. In `WATCHDOG.md` use forward slashes in `@path` imports. The end-to-end script (`bun run e2e`) assumes `/tmp` and a POSIX shell, so it runs on Linux and macOS only.
+
 ## Configure
 
-Everything has a default, so the plugin works with no configuration. The advisor then uses OpenCode's default model; set `model` to choose another.
+Everything has a default, so the plugin works with no configuration. The advisor then uses OpenCode's default model; set `model` to choose another. Copy-ready examples are in [`config-examples/WATCHDOG.yml`](config-examples/WATCHDOG.yml) (a per-turn guard plus separate plan and build reviewers) and [`config-examples/advisor.json`](config-examples/advisor.json).
 
 ### `advisor.json` (options)
 
@@ -127,7 +146,19 @@ advisors:
     tools: [read, grep, glob]
 ```
 
-Per-advisor keys: `name` (required), `enabled`, `model`, `tools`, `reviewMode`, `reviewInterval`, `syncBacklog`, `scope`, `includeReasoning`, `maxNotesPerUpdate`, `instructions`. Omitted keys inherit from `advisor.json`. `tools` may only contain read-only tools (`read`, `grep`, `glob`, `list`, `webfetch`); others are dropped with a warning. A same-named advisor in a more specific file replaces the earlier one.
+Per-advisor keys: `name` (required), `enabled`, `model`, `tools`, `reviewMode`, `reviewInterval`, `syncBacklog`, `scope`, `agents`, `includeReasoning`, `maxNotesPerUpdate`, `instructions`. Omitted keys inherit from `advisor.json`. `tools` may only contain read-only tools (`read`, `grep`, `glob`, `list`, `webfetch`); others are dropped with a warning. A same-named advisor in a more specific file replaces the earlier one.
+
+**`agents`** limits an advisor to work done by specific primary agents (names are case-insensitive):
+
+```yaml
+advisors:
+  - name: Plan reviewer
+    agents: [plan]
+  - name: Build reviewer
+    agents: [build]
+```
+
+The agent that produced the newest work in the update decides: if it is not listed, the advisor is skipped before any model call (`/advisor status` counts these as `skipped`). A skipped update is not lost. The advisor's position does not move, so the next review it does run includes that work as context. For example, after you switch from `plan` to `build`, the build reviewer sees the earlier plan turns together with the build work and can check the work against the plan. In the other direction, switching back to `plan` hands the plan reviewer everything the build agent did meanwhile (capped by `maxDeltaChars`, newest kept). Without `agents`, an advisor reviews every agent. Any primary agent works, including custom ones: use the agent's id (its name in your config), exactly as it appears on its messages. There are no wildcards or exclusions, and an unknown name never matches, so a misspelling shows up as `skipped` growing with `reviews` at 0 in `/advisor status`.
 
 Both files are searched in `~/.config/opencode/` and in `<dir>/.opencode/` and `<dir>/` from the repo root down to the working directory. They are read at startup only.
 
@@ -146,6 +177,7 @@ On OpenCode 2 the reply is queued in the session inbox and shows in the transcri
 
 - **Cost**: every review is extra model calls (the transcript delta plus any tool rounds). Keep `reviewMode: "agent-end"` unless you need steering mid-run.
 - **Privacy**: the advisor model receives your transcript and can read files in the project. Known secret formats are redacted from transcripts, but nothing is guaranteed; choose the advisor model accordingly. `.env` files are not readable by advisors on OpenCode 2.
+- **Where advice shows up (OpenCode 2.x)**: the interface renders injected notes as a single muted `◈` line, which is the only styling available to plugins. Notes are not truncated (up to 1500 characters) and name the advisor and severity. Each note also asks the agent to acknowledge it, so its reply starts with a normal-weight line saying what it did about the advice.
 - **Advisor sessions** appear as child sessions titled `[advisor] <name>`; they are removed on `/advisor off` and when the session is deleted.
 - **Interrupting** a run (Esc) stops advisors from waking it; their notes are kept for your next message.
 - **Compaction** resets what advisors have seen; the next review starts from the compacted context.

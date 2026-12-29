@@ -278,6 +278,8 @@ Discovery order (later wins on slug collision; `instructions` concatenate):
 
 Tool grants in v1 are restricted to read-only built-ins (`read`, `grep`, `glob`, `list`, `webfetch`); mutating names are dropped with a warning.
 
+**`agents` filter.** An advisor may list primary-agent names (`agents: [plan]`, case-insensitive). In `reviewOnce`, after the delta is selected and found non-empty, the agent of the newest assistant message in the delta (`NMessage.label`: 1.x `info.mode`, 2.x `agent`) must be in the list, otherwise the review is skipped before any model call or child-session creation and counted as `skipped`. The cursor is deliberately not advanced on a skip, exactly like `reviewInterval` skips, so the skipped work is included in the next review that does run. Consequence for mid-session switches: a `build` advisor sees earlier `plan` turns as context, and a `plan` advisor resuming after a long `build` stretch receives all of it (bounded by `maxDeltaChars`). The filter runs after `reviewInterval` ticking, so intervals count updates regardless of agent. Invalid lists warn and fall back to all agents.
+
 ---
 
 ## 8. Slash commands
@@ -396,6 +398,7 @@ The core (`manager`, `runtime`, `delivery`, `emission-guard`, `transcript`, `con
 - Nits and concerns raised while the primary is busy are held until idle on 2.x: a mid-run injection costs the agent an extra LLM step, and there is no free "aside" hook. Only blockers steer immediately.
 - Advisor sessions are real child sessions (`parentID` = primary, title `[advisor] <name>`) and show up in session lists.
 - A throwing `transform` callback makes the host disable the whole plugin, so every callback is wrapped.
+- The 2.x TUI renders a synthetic message as one muted `◈` line showing only its `description` (read from the 2.1.4 binary; `metadata.source` of `subagent`/`shell` switches to a one-line status format, which is worse for long text). So `description` carries the advice (`Advisor <name> (<severity>): <note>`, up to 1500 chars) and the message text asks the agent to open its reply with one line per note, which is the only normal-weight place advice can appear.
 - Event handling never awaits a review (a review waits on child-run events delivered by the same stream); per-session ordering is kept with a promise chain.
 - `syncBacklog` has no effect on 2.x: it relies on the 1.x `chat.params` hook, and 2.x exposes no equivalent pre-LLM-call hook.
 - `.env` files are denied to advisors through permission rules (2.x only).

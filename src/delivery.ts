@@ -34,6 +34,10 @@ export function renderAdvisories(notes: Note[]): string {
 const maxSeverity = (notes: Note[]): Severity =>
   notes.reduce<Severity>((m, n) => (SEVERITY_RANK[n.severity] > SEVERITY_RANK[m] ? n.severity : m), "nit");
 
+// The agent's own reply is the most visible place in the UI, so ask it to acknowledge each note there.
+export const adviceMessage = (notes: Note[]): string =>
+  `${ADVISOR_LEAD} Weigh each note and act only on what is valid. Begin your reply with one short line per note saying what you did about it.\n${renderAdvisories(notes)}`;
+
 export class Delivery {
   busy = false;
   interrupted = false;
@@ -68,7 +72,7 @@ export class Delivery {
 
   private steerNow(note: Note): void {
     this.sinceDelivery = 0;
-    this.ports.send(renderAdvisories([note]), "steer").catch(() => this.staged.push(note));
+    this.ports.send(adviceMessage([note]), "steer").catch(() => this.staged.push(note));
   }
 
   isPending(id: number): boolean {
@@ -118,7 +122,7 @@ export class Delivery {
       !this.interrupted &&
       SEVERITY_RANK[top] >= SEVERITY_RANK[this.cfg.continueSeverity] &&
       (top === "blocker" || !this.immune());
-    const text = `${ADVISOR_LEAD} Weigh it and act only on what is valid:\n${renderAdvisories(notes)}`;
+    const text = adviceMessage(notes);
     const requeue = () => (this.cfg.nativeSteer ? this.staged : this.asides).push(...notes);
 
     if (wake) {

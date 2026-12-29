@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Delivery, type DeliveryPorts, renderAdvisories } from "../src/delivery.ts";
+import { adviceMessage, Delivery, type DeliveryPorts, renderAdvisories } from "../src/delivery.ts";
 import type { DeliveryMode } from "../src/host.ts";
 import type { Note } from "../src/types.ts";
 
@@ -23,6 +23,15 @@ describe("renderAdvisories", () => {
     expect(out.indexOf("blocker")).toBeLessThan(out.indexOf("nit"));
     expect(out).toContain("a &lt;b&gt;");
     expect(out).toContain("stop &amp; fix");
+  });
+});
+
+describe("adviceMessage", () => {
+  test("starts with the recognizable lead and asks the agent to acknowledge each note", () => {
+    const text = adviceMessage([note(1, "concern")]);
+    expect(text.startsWith("Advisor feedback on your last response.")).toBe(true);
+    expect(text).toContain("one short line per note");
+    expect(text).toContain("note 1");
   });
 });
 
