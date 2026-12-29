@@ -21,12 +21,23 @@ Repeats and empty notes are dropped, and at most `maxNotesPerUpdate` non-blocker
 ## Requirements
 
 - OpenCode 2.x (verified on 2.1.4) or OpenCode 1.x (unit-tested against a fake client only).
-- Bun is only needed for development (`bun test`, `bun run build`, `bun run e2e`). To use the plugin, `npm install` in the checkout is enough; OpenCode loads the TypeScript source with its own embedded runtime.
+- Bun is only needed for development (`bun test`, `bun run build`, `bun run e2e`). To use the plugin from a checkout, `npm install` there is enough; OpenCode loads the TypeScript source with its own embedded runtime.
 - A model for the advisor (can differ from the agent's model).
 
 ## Install
 
-The package is not published yet; load it from a local checkout. Keeping the checkout next to your OpenCode config (outside `plugins/`, which OpenCode scans) is convenient:
+### npm (OpenCode 2.x)
+
+```sh
+opencode plugin add @m-mts/opencode-advisor
+opencode service restart
+```
+
+To update, run `opencode plugin update`.
+
+### Local checkout
+
+Use this for development or OpenCode 1.x. Keeping the checkout next to your OpenCode config (outside `plugins/`, which OpenCode scans) is convenient:
 
 ```sh
 mkdir -p ~/.config/opencode/plugins-source ~/.config/opencode/plugins
@@ -36,7 +47,7 @@ cd ~/.config/opencode/plugins-source/advisor && npm install --omit=dev
 
 `--omit=dev` installs only the runtime dependency (`yaml`) and skips the type packages and test tooling, which is all OpenCode 2.x needs. Drop the flag for OpenCode 1.x or if you plan to run the tests; `npm audit` then reports advisories in those dev packages, none of which are in the plugin's runtime path.
 
-### OpenCode 2.x
+#### OpenCode 2.x
 
 OpenCode only loads plugin files placed directly in a `plugins/` directory, so add a small loader file there that points at the checkout. It is not a build: OpenCode runs on Bun, which imports the `.ts` source directly. Use the global directory (all projects) or a project's `.opencode/plugins/` (that project only):
 
@@ -55,7 +66,7 @@ Notes:
 - Plugins are cached by the background service: run `opencode service restart` after changing the plugin or its config files.
 - Published-package installation (`opencode plugin add`) is untested.
 
-### OpenCode 1.x
+#### OpenCode 1.x
 
 Add a loader to `~/.config/opencode/plugin/advisor.ts` (global) or `.opencode/plugin/advisor.ts` (project):
 
@@ -65,7 +76,7 @@ export { default } from "/home/you/.config/opencode/plugins-source/advisor/src/i
 
 Restart OpenCode. This path follows the OpenCode 1.x plugin docs but has not been run against a live 1.x server.
 
-### macOS, Linux and Windows
+#### macOS, Linux and Windows
 
 Verified on Linux only. The plugin uses `node:path` throughout and reads `~/.config/opencode` (or `$XDG_CONFIG_HOME/opencode`), which is where OpenCode keeps its config on macOS and Linux, so the commands above should work unchanged on macOS (bash or zsh).
 
