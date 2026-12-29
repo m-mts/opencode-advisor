@@ -16,6 +16,9 @@
       "peerDependencies": {
         "@opencode-ai/plugin": ">=1.19.0",
       },
+      "optionalPeers": [
+        "@opencode-ai/plugin",
+      ],
     },
   },
   "packages": {

@@ -1,5 +1,5 @@
 {
-  "name": "opencode-advisor",
+  "name": "@m-mts/opencode-advisor",
   "version": "0.1.0",
   "description": "OpenCode plugin that attaches reviewer models (advisors) to a session",
   "license": "MIT",
@@ -14,7 +14,8 @@
     "build": "bun build src/index.ts --outdir dist --target bun --external @opencode-ai/plugin --external @opencode-ai/sdk && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "e2e": "bun test/e2e/run.ts"
+    "e2e": "bun test/e2e/run.ts",
+    "prepublishOnly": "bun run build"
   },
   "dependencies": {
     "yaml": "^2.8.0"
@@ -32,5 +33,12 @@
     "@opencode-ai/plugin": {
       "optional": true
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/m-mts/opencode-advisor.git"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
