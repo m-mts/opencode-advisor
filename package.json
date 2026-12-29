@@ -1,0 +1,35 @@
+{
+  "name": "opencode-advisor",
+  "version": "0.1.0",
+  "description": "OpenCode plugin that attaches reviewer models (advisors) to a session",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun build src/index.ts --outdir dist --target bun --external @opencode-ai/plugin --external @opencode-ai/sdk && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "e2e": "bun test/e2e/run.ts"
+  },
+  "dependencies": {
+    "yaml": "^2.8.0"
+  },
+  "peerDependencies": {
+    "@opencode-ai/plugin": ">=1.19.0"
+  },
+  "devDependencies": {
+    "@opencode-ai/plugin": "^1.19.5",
+    "@opencode-ai/sdk": "^1.19.5",
+    "@types/bun": "latest",
+    "typescript": "^5.8.2"
+  },
+  "peerDependenciesMeta": {
+    "@opencode-ai/plugin": {
+      "optional": true
+    }
+  }
+}
