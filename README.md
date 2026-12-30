@@ -179,8 +179,9 @@ Both files are searched in `~/.config/opencode/` and in `<dir>/.opencode/` and `
 | --- | --- |
 | `/advisor` | Toggle for this session. |
 | `/advisor on` / `off` | Enable (starting from the current transcript) / disable and remove advisor sessions. |
-| `/advisor status` | State, model, review and note counts, tokens and cost per advisor. |
+| `/advisor status` | Plugin version, then state, model, review and note counts, tokens and cost per advisor. |
 | `/advisor dump` | Write the advisors' transcripts to `.opencode/advisor-dump-<timestamp>.md`. |
+| `/advisor version` | Version of the plugin that is loaded. |
 
 On OpenCode 2 the reply is queued in the session inbox and shows in the transcript at the next run.
 
@@ -189,7 +190,7 @@ On OpenCode 2 the reply is queued in the session inbox and shows in the transcri
 - **Cost**: every review is extra model calls (the transcript delta plus any tool rounds). Keep `reviewMode: "agent-end"` unless you need steering mid-run.
 - **Privacy**: the advisor model receives your transcript and can read files in the project. Known secret formats are redacted from transcripts, but nothing is guaranteed; choose the advisor model accordingly. `.env` files are not readable by advisors on OpenCode 2.
 - **Where advice shows up (OpenCode 2.x)**: the interface renders injected notes as a single muted `◈` line, which is the only styling available to plugins. Notes are not truncated (up to 1500 characters) and name the advisor and severity. Each note also asks the agent to acknowledge it, so its reply starts with a normal-weight line saying what it did about the advice.
-- **Advisor sessions** appear as child sessions titled `[advisor] <name>`; they are removed on `/advisor off` and when the session is deleted.
+- **Advisor sessions** appear as child sessions titled `[advisor] <name>`; they are removed on `/advisor off` and when the session is deleted. Advisors are never attached to them, whatever the `scope`: only your agents and their real subagents are reviewed. A child session whose title starts with `[advisor] ` counts as an advisor session.
 - **Interrupting** a run (Esc) stops advisors from waking it; their notes are kept for your next message.
 - **Compaction** resets what advisors have seen; the next review starts from the compacted context.
 - **Failures** retry three times, then the batch is dropped; three dropped batches in a row halt that advisor until `/advisor off` then `on`.

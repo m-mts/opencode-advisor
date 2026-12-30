@@ -1,6 +1,6 @@
 import type { Delivery } from "./delivery.ts";
 import { EmissionGuard } from "./emission-guard.ts";
-import type { Host, NMessage } from "./host.ts";
+import { ADVISOR_TITLE_PREFIX, type Host, type NMessage } from "./host.ts";
 import { renderDelta, selectDelta } from "./transcript.ts";
 import type { AdvisorSpec, Options, Severity } from "./types.ts";
 
@@ -200,7 +200,7 @@ export class AdvisorRuntime {
 
   private async ensureChild(): Promise<string> {
     if (this.childID) return this.childID;
-    this.childID = await this.deps.host.createChild(this.deps.primaryID, `[advisor] ${this.spec.name}`, this.spec.agent);
+    this.childID = await this.deps.host.createChild(this.deps.primaryID, `${ADVISOR_TITLE_PREFIX}${this.spec.name}`, this.spec.agent);
     this.deps.register(this.childID, this);
     return this.childID;
   }

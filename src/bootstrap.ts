@@ -6,6 +6,15 @@ import { ADVISOR_LEAD } from "./prompts.ts";
 import type { AdvisorSpec, Options } from "./types.ts";
 import { discoverWatchdog, projectDirs } from "./watchdog.ts";
 
+/** Read once at load, so it names the running code even if the checkout is updated later. `src/` and `dist/` both sit next to package.json. */
+export const VERSION: string = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+})();
+
 export const HANDLED_SENTINEL = "__ADVISOR_COMMAND_HANDLED__";
 
 export const userConfigDir = (): string => join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "opencode");

@@ -1,5 +1,5 @@
 import { isAdvisorText, loadSettings, parseModel } from "./bootstrap.ts";
-import type { DeliveryMode, Host, HostEvent, Level, NMessage, NPart } from "./host.ts";
+import { type DeliveryMode, type Host, type HostEvent, type Level, type NMessage, type NPart, type SessionKind, sessionKindOf } from "./host.ts";
 import { Manager } from "./manager.ts";
 import { ADVISE_DESCRIPTION, ADVISE_INPUT } from "./prompts.ts";
 import type { AdvisorSpec } from "./types.ts";
@@ -135,7 +135,7 @@ export async function setup(ctx: Ctx): Promise<(() => Promise<void>) | void> {
   };
 
   const runWaiters = new Map<string, (outcome: string) => void>();
-  const subagent = new Map<string, boolean>();
+  const kinds = new Map<string, SessionKind>();
 
   const host: Host = {
     nativeSteer: true,
@@ -144,13 +144,12 @@ export async function setup(ctx: Ctx): Promise<(() => Promise<void>) | void> {
       const list = unwrap<V2Message[]>(await ctx.session.context({ sessionID })) ?? [];
       return list.map(normalizeV2);
     },
-    async isSubagent(sessionID) {
-      const cached = subagent.get(sessionID);
-      if (cached !== undefined) return cached;
-      const info = unwrap<any>(await ctx.session.get({ sessionID }));
-      const sub = Boolean(info?.parentID);
-      subagent.set(sessionID, sub);
-      return sub;
+    async sessionKind(sessionID) {
+      const cached = kinds.get(sessionID);
+      if (cached) return cached;
+      const kind = sessionKindOf(unwrap<any>(await ctx.session.get({ sessionID })));
+      kinds.set(sessionID, kind);
+      return kind;
     },
     async createChild(parentID, title, agent) {
       const info = unwrap<any>(await ctx.session.create({ parentID, title, agent }));
@@ -266,7 +265,7 @@ export async function setup(ctx: Ctx): Promise<(() => Promise<void>) | void> {
     guard("command.transform", (d: any) => {
       d.add({
         name: "advisor",
-        description: "Advisor control: on | off | status | dump",
+        description: "Advisor control: on | off | status | dump | version",
         template: "$ARGUMENTS",
         execute: async (a: { sessionID: string; prompt?: { text?: string } }) => {
           let reply: string;

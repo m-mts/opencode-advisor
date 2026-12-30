@@ -72,6 +72,7 @@ describe("TUI descriptions", () => {
     expect(describeReply("- Advisor: idle, reviews 1\n- Other: idle")).toBe("Advisor: idle, reviews 1 | Other: idle");
     expect(describeReply("Advisor off for this session.")).toBe("Advisor off for this session.");
     expect(describeReply("Usage: /advisor [on|off|status|dump]")).toBe("Advisor: Usage: /advisor [on|off|status|dump]");
+    expect(describeReply("opencode-advisor 1.2.3")).toBe("Advisor: opencode-advisor 1.2.3");
     expect(describeReply("x".repeat(5000)).length).toBe(1500);
   });
 });

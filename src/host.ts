@@ -28,13 +28,21 @@ export interface NMessage {
 /** How a delivered note reaches the primary session. */
 export type DeliveryMode = "steer" | "wake" | "card";
 
+/** Title prefix of advisor child sessions; identifies them even after a restart. */
+export const ADVISOR_TITLE_PREFIX = "[advisor] ";
+
+export type SessionKind = "main" | "subagent" | "advisor";
+
+export const sessionKindOf = (info: { parentID?: string; title?: string } | undefined): SessionKind =>
+  !info?.parentID ? "main" : info.title?.startsWith(ADVISOR_TITLE_PREFIX) ? "advisor" : "subagent";
+
 export type Level = "info" | "warn" | "error";
 
 export interface Host {
   /** True when the host can inject into a running turn (no hook-based steering needed). */
   readonly nativeSteer: boolean;
   messages(sessionID: string): Promise<NMessage[]>;
-  isSubagent(sessionID: string): Promise<boolean>;
+  sessionKind(sessionID: string): Promise<SessionKind>;
   createChild(parentID: string, title: string, agent: string): Promise<string>;
   /** Sends the delta to the advisor session and resolves when its run finished; rejects on failure. */
   review(childID: string, agent: string, text: string): Promise<void>;
