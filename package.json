@@ -1,6 +1,6 @@
 {
   "name": "@m-mts/opencode-advisor",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "OpenCode plugin that attaches reviewer models (advisors) to a session",
   "license": "MIT",
   "type": "module",
