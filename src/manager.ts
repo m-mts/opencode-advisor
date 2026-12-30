@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { VERSION } from "./bootstrap.ts";
 import { Delivery } from "./delivery.ts";
 import type { Host, HostEvent } from "./host.ts";
 import { AdvisorRuntime } from "./runtime.ts";
@@ -16,6 +17,8 @@ export class Manager {
   private states = new Map<string, SessionState>();
   private building = new Map<string, Promise<SessionState | undefined>>();
   private byChild = new Map<string, AdvisorRuntime>();
+  /** Never pruned: a torn-down advisor session can still emit events (abort, idle). */
+  private advisorIDs = new Set<string>();
   private override = new Map<string, boolean>();
   private noteSeq = 0;
 
@@ -33,11 +36,11 @@ export class Manager {
   }
 
   isAdvisorSession(id: string): boolean {
-    return this.byChild.has(id);
+    return this.advisorIDs.has(id);
   }
 
   private ensure(id: string): Promise<SessionState | undefined> {
-    if (this.byChild.has(id) || !this.enabledFor(id)) return Promise.resolve(undefined);
+    if (this.advisorIDs.has(id) || !this.enabledFor(id)) return Promise.resolve(undefined);
     const existing = this.states.get(id);
     if (existing) return Promise.resolve(existing);
     let pending = this.building.get(id);
@@ -49,8 +52,9 @@ export class Manager {
   }
 
   private async build(id: string): Promise<SessionState | undefined> {
-    const sub = await this.host.isSubagent(id).catch(() => false);
-    if (!this.enabledFor(id)) return undefined;
+    const kind = await this.host.sessionKind(id).catch(() => "main" as const);
+    if (kind === "advisor" || !this.enabledFor(id)) return undefined;
+    const sub = kind === "subagent";
     const delivery = new Delivery(
       { send: (text, mode) => this.host.send(id, text, mode), toast: (m) => this.host.toast(m) },
       {
@@ -70,7 +74,10 @@ export class Manager {
             options: this.options,
             delivery,
             nextNoteID: () => ++this.noteSeq,
-            register: (child, rt) => void this.byChild.set(child, rt),
+            register: (child, rt) => {
+              this.advisorIDs.add(child);
+              this.byChild.set(child, rt);
+            },
             unregister: (child) => void this.byChild.delete(child),
           }),
       );
@@ -197,11 +204,13 @@ export class Manager {
         await this.drop(sessionID);
         return "Advisor off for this session.";
       case "status":
-        return this.status(sessionID);
+        return `opencode-advisor ${VERSION}\n${await this.status(sessionID)}`;
+      case "version":
+        return `opencode-advisor ${VERSION}`;
       case "dump":
         return this.dump(sessionID);
       default:
-        return "Usage: /advisor [on|off|status|dump]";
+        return "Usage: /advisor [on|off|status|dump|version]";
     }
   }
 

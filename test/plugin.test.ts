@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import pkg from "../package.json";
 import module from "../src/index.ts";
 
 const flush = () => new Promise((r) => setTimeout(r, 20));
@@ -82,6 +83,52 @@ describe("plugin wiring", () => {
     await plugin.event({ event: { type: "session.idle", properties: { sessionID: "C1" } } });
     await flush();
     expect(prompts.length).toBe(before);
+  });
+
+  test.each(["main", "subagent", "all"])("scope %s: torn-down and leftover advisor sessions are never reviewed", async (scope) => {
+    const dir = mkdtempSync(join(tmpdir(), "adv-recursion-"));
+    mkdirSync(join(dir, ".opencode"));
+    writeFileSync(join(dir, ".opencode/advisor.json"), JSON.stringify({ scope }));
+    const created: string[] = [];
+    let plugin: any;
+    const idle = (sessionID: string) => plugin.event({ event: { type: "session.idle", properties: { sessionID } } });
+    const client: any = {
+      app: { log: async () => ({}) },
+      tui: { showToast: async () => ({}) },
+      session: {
+        // "OLD" stands for an advisor session left over from an earlier run.
+        get: async ({ path }: any) => ({
+          data: path.id === "OLD" ? { parentID: "P", title: "[advisor] Advisor" } : path.id === "SUB" ? { parentID: "P", title: "explore" } : {},
+        }),
+        messages: async () => ({ data: msgs }),
+        create: async ({ body }: any) => (created.push(body.parentID), { data: { id: "C1" } }),
+        // OpenCode 1.x publishes session.idle on abort, even for a session that is not running.
+        abort: async ({ path }: any) => (await idle(path.id), {}),
+        delete: async () => ({}),
+        prompt: async () => ({ data: { info: {} } }),
+      },
+    };
+    plugin = await module.server({ client, directory: dir, worktree: dir } as any, {});
+    // Real work: the main agent "P" and its subagent "SUB".
+    const real = scope === "main" ? ["P"] : scope === "subagent" ? ["SUB"] : ["P", "SUB"];
+    await idle("P");
+    await idle("SUB");
+    await flush();
+    await plugin.event({ event: { type: "session.compacted", properties: { sessionID: "P" } } });
+    await idle("C1");
+    await idle("OLD");
+    await flush();
+    expect(created).toEqual(real);
+  });
+
+  test("/advisor version and status report the package version", async () => {
+    const { plugin, prompts } = await boot("nit");
+    const run = async (args: string) => {
+      await plugin["command.execute.before"]({ command: "advisor", sessionID: "P", arguments: args }, { parts: [] }).catch(() => {});
+      return prompts.at(-1)!.body.parts[0].text as string;
+    };
+    expect(await run("version")).toBe(`opencode-advisor ${pkg.version}`);
+    expect((await run("status")).split("\n")[0]).toBe(`opencode-advisor ${pkg.version}`);
   });
 
   test("advisor-started continuation does not schedule another review", async () => {

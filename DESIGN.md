@@ -99,7 +99,7 @@ for (const agent of Object.values(config.agent)) {
   agent.permission = { ...agent.permission, task: { ...asRules(agent.permission?.task), "advisor-*": "deny" } };
 }
 config.command ??= {};
-config.command.advisor = { description: "Advisor control: on|off|status|dump", template: "$ARGUMENTS" };
+config.command.advisor = { description: "Advisor control: on|off|status|dump|version", template: "$ARGUMENTS" };
 ```
 
 `advise` stays a **global** tool (no per-agent enable/disable). Primary agents can see it, but `execute()` returns an error for any session that is not a registered advisor session, and the tool description states it is reviewer-only. Advisor agents get `task: deny` so they cannot spawn subagents.
@@ -110,7 +110,7 @@ config.command.advisor = { description: "Advisor control: on|off|status|dump", t
 
 ```
 on message.updated(assistant, completed) for session S:
-  if S is an advisor session            → ignore (recursion guard)
+  if S is an advisor session            → ignore (recursion guard, any scope)
   if S.parentID && !advisor.scope∋sub   → ignore
   if S.continuationFromAdvisor          → capture only, don't schedule (cascade guard)
   for each runtime r of S:
@@ -122,6 +122,8 @@ on session.idle for primary S:
   delivery.flushFinal(S)                // deferred nits/concerns become eligible
   clear S.continuationFromAdvisor
 ```
+
+An advisor session is one whose ID this process registered (the set is never pruned, because abort and idle events still arrive while a child is torn down), or a child session titled `[advisor] …` (left over from an earlier run). `Host.sessionKind()` returns `main`, `subagent` or `advisor`.
 
 `tick()` implements `reviewInterval` (every Nth eligible update; skipped ones accumulate in the delta naturally because the cursor doesn't move).
 
@@ -290,8 +292,9 @@ Registered via `config.command.advisor`; intercepted in `command.execute.before`
 | ----------------- | ------------------------------------------------------------------------- |
 | `/advisor`        | Toggle for this session                                                    |
 | `/advisor on/off` | Enable/disable for this session (`on` seeds the cursor to the current transcript; WATCHDOG files are read at startup only)           |
-| `/advisor status` | Per advisor: state, model, cursor lag, reviews, notes, tokens/cost (from child session messages) |
+| `/advisor status` | Plugin version, then per advisor: state, model, cursor lag, reviews, notes, tokens/cost (from child session messages) |
 | `/advisor dump`   | Write compact advisor transcript to `.opencode/advisor-dump-<ts>.md` and toast the path |
+| `/advisor version` | Version of the loaded plugin, read from `package.json` at load time |
 
 ---
 
@@ -310,7 +313,7 @@ Registered via `config.command.advisor`; intercepted in `command.execute.before`
 
 ## 10. Safety
 
-- Recursion guards: advisor sessions are never reviewed; advisor-injected parts are filtered; advisor-initiated continuations don't schedule reviews.
+- Recursion guards: advisor sessions are never reviewed, including ones being torn down or left over from an earlier run; advisor-injected parts are filtered; advisor-initiated continuations don't schedule reviews.
 - Advisor tools are read-only; `task`, `bash`, `edit`, `write`, `patch` forced `false`.
 - Secret redaction before any delta leaves the primary session.
 - Output quarantine (destructive-shell / role-override detection, reset after repeated hits): **not implemented**; the advisor's only output channel is the guarded `advise` tool, and advisors cannot run commands.

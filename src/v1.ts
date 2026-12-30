@@ -1,7 +1,7 @@
 import type { Plugin, PluginInput } from "@opencode-ai/plugin";
 import type { Event, Message, Part } from "@opencode-ai/sdk";
 import { HANDLED_SENTINEL, isAdvisorText, loadSettings } from "./bootstrap.ts";
-import type { Host, HostEvent, Level, NMessage, NPart } from "./host.ts";
+import { type Host, type HostEvent, type Level, type NMessage, type NPart, type SessionKind, sessionKindOf } from "./host.ts";
 import { Manager } from "./manager.ts";
 import { ADVISE_DESCRIPTION } from "./prompts.ts";
 
@@ -66,7 +66,7 @@ export function v1Events(event: Event): HostEvent[] {
 }
 
 function createHost(client: Client): Host {
-  const parentCache = new Map<string, boolean>();
+  const kindCache = new Map<string, SessionKind>();
   const fail = (what: string, error: unknown): never => {
     throw new Error(`${what} failed: ${JSON.stringify(error)}`);
   };
@@ -81,13 +81,13 @@ function createHost(client: Client): Host {
       if (res.error) fail("messages", res.error);
       return ((res.data ?? []) as V1Message[]).map(normalizeV1);
     },
-    async isSubagent(id) {
-      const cached = parentCache.get(id);
-      if (cached !== undefined) return cached;
+    async sessionKind(id) {
+      const cached = kindCache.get(id);
+      if (cached) return cached;
       const res = await client.session.get({ path: { id } }).catch(() => undefined);
-      const sub = Boolean(res?.data?.parentID);
-      parentCache.set(id, sub);
-      return sub;
+      const kind = sessionKindOf(res?.data);
+      kindCache.set(id, kind);
+      return kind;
     },
     async createChild(parentID, title) {
       const res = await client.session.create({ body: { parentID, title } });
@@ -163,7 +163,7 @@ export const server: Plugin = async (input, rawOptions) => {
       const task = perm.task;
       perm.task = { ...(typeof task === "string" ? { "*": task } : (task as object | undefined)), "advisor-*": "deny" };
       config.command ??= {};
-      config.command.advisor = { description: "Advisor control: on | off | status | dump", template: "$ARGUMENTS" };
+      config.command.advisor = { description: "Advisor control: on | off | status | dump | version", template: "$ARGUMENTS" };
     },
 
     tool: {
